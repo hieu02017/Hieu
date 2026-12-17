@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: threadsflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: threadsflow
+      POSTGRES_PASSWORD: threadsflow_dev_pwd
+      POSTGRES_DB: threadsflow
+    ports:
+      - "5432:5432"
+    volumes:
+      - threadsflow_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U threadsflow -d threadsflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  threadsflow_pgdata:
