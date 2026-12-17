@@ -47,6 +47,7 @@ import type {
 } from "@/lib/types";
 import type { AIProviderId } from "@/lib/ai/provider";
 import { formatRelativeTime } from "@/lib/utils";
+import { SocialChannelsCard } from "@/components/settings/social-channels-card";
 
 interface CatalogItem {
   name: string;
@@ -1264,6 +1265,9 @@ function SettingsContent() {
           )}
         </CardContent>
       </Card>
+
+      {/* 3b. Facebook / Instagram / TikTok Channels */}
+      <SocialChannelsCard isAdmin={isAdmin} />
 
       {/* 4. Team Members & Permissions (Admin Only) */}
       {isAdmin && (

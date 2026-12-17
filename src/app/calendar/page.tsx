@@ -26,6 +26,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form-controls";
 import { useToast } from "@/components/ui/toast";
+import {
+  getPlatformMeta,
+  PLATFORM_LIST,
+  type ContentPlatform,
+} from "@/lib/social/platforms";
 
 interface CalendarItem {
   id: string;
@@ -36,6 +41,8 @@ interface CalendarItem {
   status: string;
   category: string | null;
   pillarId: string | null;
+  platform?: ContentPlatform;
+  contentFormat?: string;
 }
 
 interface PillarStat {
@@ -93,6 +100,9 @@ export default function ContentCalendarPage() {
   const [selectedDayStr, setSelectedDayStr] = React.useState<string | null>(
     null
   );
+  const [platformFilter, setPlatformFilter] = React.useState<
+    "all" | ContentPlatform
+  >("all");
   const [calData, setCalData] = React.useState<CalendarResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
 
@@ -262,12 +272,14 @@ export default function ContentCalendarPage() {
   const itemsByDate = React.useMemo(() => {
     const map = new Map<string, CalendarItem[]>();
     for (const item of calData?.items ?? []) {
+      const itemPlat = item.platform ?? "threads";
+      if (platformFilter !== "all" && itemPlat !== platformFilter) continue;
       const arr = map.get(item.date) ?? [];
       arr.push(item);
       map.set(item.date, arr);
     }
     return map;
-  }, [calData]);
+  }, [calData, platformFilter]);
 
   const selectedDayItems = selectedDayStr
     ? itemsByDate.get(selectedDayStr) ?? []
@@ -278,20 +290,61 @@ export default function ContentCalendarPage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-950">
-            Content Calendar &amp; Strategy
+            Content Calendar &amp; Strategy (Đa kênh)
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Quản lý Content Pillars, tỷ lệ phân bổ thực tế, phát hiện trùng lặp chủ đề và tạo kế hoạch 7/30/90 ngày bằng AI.
+            Quản lý lịch đăng Threads, Facebook, Instagram, TikTok, Content Pillars và tạo kế hoạch 7/30/90 ngày bằng AI.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className="font-mono">
             Tháng này: {calData?.strategySummary.scheduledThisMonth ?? 0} mục
           </Badge>
           <Badge variant="secondary" className="font-mono">
             Gợi ý: {calData?.strategySummary.recommendedWeeklyFreq ?? 5} bài/tuần
           </Badge>
+          <Link href="/writer">
+            <Button size="sm">
+              <Plus className="h-3.5 w-3.5" />
+              Lên bài FB / IG / TikTok / Threads
+            </Button>
+          </Link>
         </div>
+      </div>
+
+      {/* Platform Filter Bar */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setPlatformFilter("all")}
+          className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            platformFilter === "all"
+              ? "bg-zinc-900 text-white"
+              : "border border-stone-200 bg-white text-zinc-600 hover:bg-stone-50"
+          }`}
+        >
+          Tất cả kênh
+        </button>
+        {PLATFORM_LIST.map((p) => {
+          const active = platformFilter === p.id;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPlatformFilter(p.id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                active
+                  ? p.badgeClass
+                  : "border border-stone-200 bg-white text-zinc-600 hover:bg-stone-50"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${active ? "bg-white" : p.dotClass}`}
+              />
+              {p.shortLabel}
+            </button>
+          );
+        })}
       </div>
 
       {/* AI Strategy Plan Generator (7 / 30 / 90 days) */}
@@ -450,19 +503,22 @@ export default function ContentCalendarPage() {
                       </div>
                     )}
                     <div className="mt-1 space-y-0.5">
-                      {dayItems.slice(0, 2).map((item) => (
-                        <div
-                          key={`${item.kind}-${item.id}`}
-                          className={`truncate rounded px-1 py-0.5 text-[10px] font-medium ${
-                            item.kind === "post"
-                              ? "bg-zinc-900 text-white"
-                              : "bg-stone-100 text-zinc-700"
-                          }`}
-                        >
-                          {item.time ? `${item.time} ` : ""}
-                          {item.title}
-                        </div>
-                      ))}
+                      {dayItems.slice(0, 2).map((item) => {
+                        const pMeta = getPlatformMeta(item.platform);
+                        return (
+                          <div
+                            key={`${item.kind}-${item.id}`}
+                            className={`truncate rounded px-1 py-0.5 text-[10px] font-medium ${
+                              item.kind === "post"
+                                ? pMeta.badgeClass
+                                : "bg-stone-100 text-zinc-700"
+                            }`}
+                          >
+                            {item.time ? `${item.time} ` : ""}
+                            {item.title}
+                          </div>
+                        );
+                      })}
                       {dayItems.length > 2 && (
                         <div className="px-1 text-[10px] text-zinc-400">
                           +{dayItems.length - 2} khác
@@ -495,43 +551,57 @@ export default function ContentCalendarPage() {
                   Chưa có bài viết hay ý tưởng nào cho ngày này.
                 </p>
               ) : (
-                selectedDayItems.map((item) => (
-                  <div
-                    key={`${item.kind}-${item.id}`}
-                    className="rounded-lg border border-stone-200 p-2.5 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge
-                        variant={item.kind === "post" ? "default" : "secondary"}
-                      >
-                        {item.kind === "post" ? "Bài đăng" : "Ý tưởng"}
-                      </Badge>
-                      <span className="font-mono text-[11px] text-zinc-500">
-                        {item.status}
-                      </span>
+                selectedDayItems.map((item) => {
+                  const pMeta = getPlatformMeta(item.platform);
+                  return (
+                    <div
+                      key={`${item.kind}-${item.id}`}
+                      className="rounded-lg border border-stone-200 p-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              item.kind === "post"
+                                ? pMeta.badgeClass
+                                : "bg-stone-100 text-zinc-700"
+                            }`}
+                          >
+                            {item.kind === "post" ? pMeta.shortLabel : "Ý tưởng"}
+                          </span>
+                          <span className="font-mono text-[11px] text-zinc-500">
+                            {item.status}
+                          </span>
+                        </div>
+                        {item.time && (
+                          <span className="font-mono text-[11px] text-zinc-400">
+                            {item.time}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 font-medium text-zinc-900">
+                        {item.title}
+                      </p>
+                      <div className="mt-2">
+                        {item.kind === "idea" ? (
+                          <Link href={`/writer?ideaId=${item.id}`}>
+                            <Button size="sm" variant="outline" className="h-7 text-xs">
+                              <PenTool className="h-3 w-3" />
+                              Viết bài
+                            </Button>
+                          </Link>
+                        ) : (
+                          <Link href="/publishing">
+                            <Button size="sm" variant="outline" className="h-7 text-xs">
+                              <Send className="h-3 w-3" />
+                              Mở Publishing Center
+                            </Button>
+                          </Link>
+                        )}
+                      </div>
                     </div>
-                    <p className="mt-1.5 font-medium text-zinc-900">
-                      {item.title}
-                    </p>
-                    <div className="mt-2">
-                      {item.kind === "idea" ? (
-                        <Link href={`/writer?ideaId=${item.id}`}>
-                          <Button size="sm" variant="outline" className="h-7 text-xs">
-                            <PenTool className="h-3 w-3" />
-                            Viết bài
-                          </Button>
-                        </Link>
-                      ) : (
-                        <Link href="/publishing">
-                          <Button size="sm" variant="outline" className="h-7 text-xs">
-                            <Send className="h-3 w-3" />
-                            Mở Publishing Center
-                          </Button>
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </CardContent>
           </Card>

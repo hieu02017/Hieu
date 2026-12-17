@@ -15,6 +15,12 @@ const segmentInputSchema = z.object({
 
 const createPostSchema = z.object({
   title: z.string().trim().max(200).optional().default(""),
+  platform: z
+    .enum(["threads", "facebook", "instagram", "tiktok"])
+    .optional()
+    .default("threads"),
+  contentFormat: z.string().trim().max(40).optional().default("post"),
+  socialAccountId: z.string().uuid().nullable().optional(),
   ideaId: z.string().uuid().nullable().optional(),
   brandVoiceId: z.string().uuid().nullable().optional(),
   pillarId: z.string().uuid().nullable().optional(),
@@ -38,7 +44,8 @@ const createPostSchema = z.object({
 
 export async function loadPostsWithSegments(
   workspaceId: string,
-  statusFilter?: string | null
+  statusFilter?: string | null,
+  platformFilter?: string | null
 ) {
   const validStatuses = [
     "draft",
@@ -50,6 +57,8 @@ export async function loadPostsWithSegments(
     "published",
     "failed",
   ] as const;
+
+  const validPlatforms = ["threads", "facebook", "instagram", "tiktok"] as const;
 
   const conditions = [eq(contentPosts.workspaceId, workspaceId)];
   if (
@@ -65,12 +74,25 @@ export async function loadPostsWithSegments(
     );
   }
 
+  if (
+    platformFilter &&
+    platformFilter !== "all" &&
+    validPlatforms.includes(platformFilter as (typeof validPlatforms)[number])
+  ) {
+    conditions.push(
+      eq(
+        contentPosts.platform,
+        platformFilter as (typeof validPlatforms)[number]
+      )
+    );
+  }
+
   const posts = await db
     .select()
     .from(contentPosts)
     .where(and(...conditions))
     .orderBy(desc(contentPosts.updatedAt))
-    .limit(100);
+    .limit(120);
 
   if (posts.length === 0) return [];
 
@@ -98,7 +120,8 @@ export async function GET(request: NextRequest) {
   try {
     const { workspace } = await requireAuth();
     const status = request.nextUrl.searchParams.get("status");
-    const posts = await loadPostsWithSegments(workspace.id, status);
+    const platform = request.nextUrl.searchParams.get("platform");
+    const posts = await loadPostsWithSegments(workspace.id, status, platform);
     return NextResponse.json({ posts });
   } catch (error) {
     const authRes = authErrorResponse(error);
@@ -144,13 +167,16 @@ export async function POST(request: NextRequest) {
     const title =
       data.title ||
       data.segments[0].body.split("\n")[0].slice(0, 90) ||
-      "Bài viết Threads";
+      `Bài viết ${data.platform.toUpperCase()}`;
     const postType = data.segments.length > 1 ? "thread_chain" : "single";
 
     const [createdPost] = await db
       .insert(contentPosts)
       .values({
         workspaceId: workspace.id,
+        platform: data.platform,
+        contentFormat: data.contentFormat,
+        socialAccountId: data.socialAccountId ?? null,
         ideaId: data.ideaId ?? null,
         brandVoiceId: data.brandVoiceId ?? null,
         pillarId: data.pillarId ?? null,
@@ -183,7 +209,7 @@ export async function POST(request: NextRequest) {
       action: "post.created",
       entityType: "content_post",
       entityId: createdPost.id,
-      summary: `Tạo ${postType === "thread_chain" ? `chuỗi ${createdSegments.length} Threads` : "bài Threads"}: "${createdPost.title}" (${createdPost.status}).`,
+      summary: `Tạo bài ${data.platform.toUpperCase()} (${data.contentFormat}): "${createdPost.title}" (${createdPost.status}).`,
     });
 
     return NextResponse.json(

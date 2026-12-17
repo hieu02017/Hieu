@@ -10,6 +10,9 @@ import { recordActivity } from "@/lib/activity";
 
 const patchPostSchema = z.object({
   title: z.string().trim().max(200).optional(),
+  platform: z.enum(["threads", "facebook", "instagram", "tiktok"]).optional(),
+  contentFormat: z.string().trim().max(40).optional(),
+  socialAccountId: z.string().uuid().nullable().optional(),
   category: z
     .enum([
       "viral",
@@ -170,6 +173,13 @@ export async function PATCH(
       .update(contentPosts)
       .set({
         ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.platform !== undefined ? { platform: data.platform } : {}),
+        ...(data.contentFormat !== undefined
+          ? { contentFormat: data.contentFormat }
+          : {}),
+        ...(data.socialAccountId !== undefined
+          ? { socialAccountId: data.socialAccountId }
+          : {}),
         ...(data.category !== undefined ? { category: data.category } : {}),
         ...(data.brandVoiceId !== undefined
           ? { brandVoiceId: data.brandVoiceId }

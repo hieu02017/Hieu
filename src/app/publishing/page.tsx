@@ -16,6 +16,9 @@ import {
   AlertTriangle,
   PenTool,
   CalendarX2,
+  Copy,
+  Check,
+  CheckCheck,
 } from "lucide-react";
 import {
   Card,
@@ -28,6 +31,11 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select, Textarea } from "@/components/ui/form-controls";
 import { useToast } from "@/components/ui/toast";
 import { formatRelativeTime } from "@/lib/utils";
+import {
+  getPlatformMeta,
+  PLATFORM_LIST,
+  type ContentPlatform,
+} from "@/lib/social/platforms";
 
 interface PostSegmentDTO {
   id: string;
@@ -41,6 +49,8 @@ interface PostSegmentDTO {
 interface PostDTO {
   id: string;
   title: string;
+  platform?: ContentPlatform;
+  contentFormat?: string;
   postType: "single" | "thread_chain";
   category: string | null;
   status:
@@ -56,8 +66,11 @@ interface PostDTO {
   scheduledAt: string | null;
   publishedAt: string | null;
   threadsAccountId: string | null;
+  socialAccountId?: string | null;
   threadsPostId: string | null;
   threadsPermalink: string | null;
+  externalPostId?: string | null;
+  externalPermalink?: string | null;
   failureReason: string | null;
   createdByAi: boolean;
   segments: PostSegmentDTO[];
@@ -68,6 +81,15 @@ interface ThreadsAccountDTO {
   id: string;
   username: string;
   displayName: string | null;
+  status: string;
+}
+
+interface SocialAccountDTO {
+  id: string;
+  platform: "facebook" | "instagram" | "tiktok";
+  accountName: string;
+  externalAccountId: string;
+  tokenHint: string;
   status: string;
 }
 
@@ -103,11 +125,17 @@ export default function PublishingCenterPage() {
 
   const [posts, setPosts] = React.useState<PostDTO[]>([]);
   const [accounts, setAccounts] = React.useState<ThreadsAccountDTO[]>([]);
+  const [socialAccounts, setSocialAccounts] = React.useState<
+    SocialAccountDTO[]
+  >([]);
   const [scheduler, setScheduler] = React.useState<SchedulerState | null>(null);
   const [permissions, setPermissions] = React.useState({
     isAdmin: true,
     canPublish: true,
   });
+  const [platformFilter, setPlatformFilter] = React.useState<
+    "all" | ContentPlatform
+  >("all");
   const [activeTab, setActiveTab] = React.useState<string>("all");
   const [selectedPostId, setSelectedPostId] = React.useState<string | null>(
     null
@@ -117,8 +145,13 @@ export default function PublishingCenterPage() {
   // Action states
   const [rejectReason, setRejectReason] = React.useState("");
   const [showRejectBox, setShowRejectBox] = React.useState(false);
+  const [showMarkPublishedBox, setShowMarkPublishedBox] = React.useState(false);
+  const [manualPermalink, setManualPermalink] = React.useState("");
+  const [copiedPostId, setCopiedPostId] = React.useState<string | null>(null);
   const [scheduleDateTime, setScheduleDateTime] = React.useState("");
   const [selectedAccountId, setSelectedAccountId] = React.useState("");
+  const [selectedSocialAccountId, setSelectedSocialAccountId] =
+    React.useState("");
   const [rewriteInstruction, setRewriteInstruction] = React.useState("");
   const [busyAction, setBusyAction] = React.useState<string | null>(null);
 
@@ -127,21 +160,25 @@ export default function PublishingCenterPage() {
   const [draftSegments, setDraftSegments] = React.useState<string[]>([]);
 
   const fetchAll = React.useCallback(async () => {
-    const [postsRes, accRes, schedRes, meRes] = await Promise.all([
+    const [postsRes, accRes, socialRes, schedRes, meRes] = await Promise.all([
       fetch("/api/posts", { cache: "no-store" }),
       fetch("/api/threads/accounts", { cache: "no-store" }),
+      fetch("/api/social/accounts", { cache: "no-store" }),
       fetch("/api/scheduler/run", { cache: "no-store" }),
       fetch("/api/auth/me", { cache: "no-store" }),
     ]);
-    const [postsJson, accJson, schedJson, meJson] = await Promise.all([
-      postsRes.json(),
-      accRes.json(),
-      schedRes.json(),
-      meRes.json(),
-    ]);
+    const [postsJson, accJson, socialJson, schedJson, meJson] =
+      await Promise.all([
+        postsRes.json(),
+        accRes.json(),
+        socialRes.json(),
+        schedRes.json(),
+        meRes.json(),
+      ]);
     return {
       posts: (postsJson.posts ?? []) as PostDTO[],
       accounts: (accJson.accounts ?? []) as ThreadsAccountDTO[],
+      socialAccounts: (socialJson.accounts ?? []) as SocialAccountDTO[],
       scheduler: schedJson as SchedulerState,
       isAdmin: Boolean(meJson?.isAdmin),
       canPublish: Boolean(meJson?.canPublish),
@@ -155,6 +192,7 @@ export default function PublishingCenterPage() {
         if (!active) return;
         setPosts(res.posts);
         setAccounts(res.accounts);
+        setSocialAccounts(res.socialAccounts);
         setScheduler(res.scheduler);
         setPermissions({ isAdmin: res.isAdmin, canPublish: res.canPublish });
         if (res.accounts.length > 0) {
@@ -177,6 +215,7 @@ export default function PublishingCenterPage() {
     const res = await fetchAll();
     setPosts(res.posts);
     setAccounts(res.accounts);
+    setSocialAccounts(res.socialAccounts);
     setScheduler(res.scheduler);
     if (keepId) {
       setSelectedPostId(keepId);
@@ -188,21 +227,26 @@ export default function PublishingCenterPage() {
     }
   };
 
+  const platformFilteredPosts = React.useMemo(() => {
+    if (platformFilter === "all") return posts;
+    return posts.filter((p) => (p.platform ?? "threads") === platformFilter);
+  }, [posts, platformFilter]);
+
   const filteredPosts = React.useMemo(() => {
-    if (activeTab === "all") return posts;
-    return posts.filter((p) => p.status === activeTab);
-  }, [posts, activeTab]);
+    if (activeTab === "all") return platformFilteredPosts;
+    return platformFilteredPosts.filter((p) => p.status === activeTab);
+  }, [platformFilteredPosts, activeTab]);
 
   const selectedPost =
     posts.find((p) => p.id === selectedPostId) ?? filteredPosts[0] ?? null;
 
   const counts = React.useMemo(() => {
-    const map: Record<string, number> = { all: posts.length };
-    for (const p of posts) {
+    const map: Record<string, number> = { all: platformFilteredPosts.length };
+    for (const p of platformFilteredPosts) {
       map[p.status] = (map[p.status] ?? 0) + 1;
     }
     return map;
-  }, [posts]);
+  }, [platformFilteredPosts]);
 
   const handleApprove = async (postId: string) => {
     setBusyAction("approve");
@@ -255,7 +299,7 @@ export default function PublishingCenterPage() {
     }
   };
 
-  const handleSchedule = async (postId: string) => {
+  const handleSchedule = async (post: PostDTO) => {
     if (!scheduleDateTime) {
       notify({
         type: "error",
@@ -267,12 +311,15 @@ export default function PublishingCenterPage() {
     setBusyAction("schedule");
     try {
       const iso = new Date(scheduleDateTime).toISOString();
-      const res = await fetch(`/api/posts/${postId}/schedule`, {
+      const plat = post.platform ?? "threads";
+      const res = await fetch(`/api/posts/${post.id}/schedule`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           scheduledAt: iso,
-          threadsAccountId: selectedAccountId || null,
+          threadsAccountId: plat === "threads" ? selectedAccountId || null : null,
+          socialAccountId:
+            plat !== "threads" ? selectedSocialAccountId || null : null,
           approveNow: true,
         }),
       });
@@ -280,13 +327,13 @@ export default function PublishingCenterPage() {
       if (!res.ok) throw new Error(data.error || "Lên lịch thất bại.");
       notify({
         type: "success",
-        title: "Đã lên lịch xuất bản",
+        title: `Đã lên lịch ${getPlatformMeta(plat).shortLabel}`,
         description:
           data.autoPublishWarning ||
-          `Đã đưa vào hàng đợi publish_jobs lúc ${new Date(iso).toLocaleString("vi-VN")}.`,
+          `Đã đưa vào lịch lúc ${new Date(iso).toLocaleString("vi-VN")}.`,
       });
       setScheduleDateTime("");
-      await reload(postId);
+      await reload(post.id);
     } catch (err) {
       notify({
         type: "error",
@@ -323,45 +370,98 @@ export default function PublishingCenterPage() {
     }
   };
 
-  const handlePublishNow = async (postId: string) => {
+  const handlePublishNow = async (post: PostDTO) => {
     setBusyAction("publish");
     try {
-      const res = await fetch(`/api/posts/${postId}/publish`, {
+      const plat = post.platform ?? "threads";
+      const res = await fetch(`/api/posts/${post.id}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          threadsAccountId: selectedAccountId || null,
+          threadsAccountId: plat === "threads" ? selectedAccountId || null : null,
+          socialAccountId:
+            plat !== "threads" ? selectedSocialAccountId || null : null,
         }),
       });
       const rawText = await res.text();
-      let data: { error?: string; post?: { threadsPermalink?: string } } = {};
+      let data: {
+        error?: string;
+        post?: { threadsPermalink?: string; externalPermalink?: string };
+      } = {};
       try {
         data = rawText ? JSON.parse(rawText) : {};
       } catch {
         data = {
           error:
             res.status === 504
-              ? "Máy chủ quá thời gian chờ phản hồi từ Meta Threads (HTTP 504). Hãy kiểm tra trang Threads của bạn trước khi bấm thử đăng lại."
+              ? "Máy chủ quá thời gian chờ phản hồi từ nền tảng (HTTP 504). Hãy kiểm tra kênh đăng trước khi bấm thử lại."
               : `Phản hồi không hợp lệ từ máy chủ (HTTP ${res.status}).`,
         };
       }
       if (!res.ok) throw new Error(data.error || "Đăng bài thất bại.");
       notify({
         type: "success",
-        title: "Đã xuất bản lên Meta Threads!",
+        title: `Đã xuất bản lên ${getPlatformMeta(plat).label}!`,
         description:
-          data.post?.threadsPermalink || "Đã lưu ID bài đăng trong PostgreSQL.",
+          data.post?.externalPermalink ||
+          data.post?.threadsPermalink ||
+          "Đã lưu ID bài đăng trong PostgreSQL.",
       });
-      await reload(postId);
+      await reload(post.id);
     } catch (err) {
       notify({
         type: "error",
         title: "Xuất bản thất bại",
         description: err instanceof Error ? err.message : "Thử lại sau.",
       });
-      await reload(postId);
+      await reload(post.id);
     } finally {
       setBusyAction(null);
+    }
+  };
+
+  const handleMarkPublished = async (postId: string) => {
+    setBusyAction("mark_published");
+    try {
+      const res = await fetch(`/api/posts/${postId}/mark-published`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ permalink: manualPermalink.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Không thể đánh dấu đã đăng.");
+      setManualPermalink("");
+      setShowMarkPublishedBox(false);
+      notify({
+        type: "success",
+        title: "Đã đánh dấu bài viết Đã đăng!",
+        description: data.post?.externalPermalink || "Đã cập nhật trạng thái Published.",
+      });
+      await reload(postId);
+    } catch (err) {
+      notify({
+        type: "error",
+        title: "Lỗi đánh dấu đã đăng",
+        description: err instanceof Error ? err.message : "Thử lại sau.",
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleCopyPostContent = async (post: PostDTO) => {
+    const text = post.segments.map((s) => s.body).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedPostId(post.id);
+      setTimeout(() => setCopiedPostId(null), 2000);
+      notify({
+        type: "info",
+        title: "Đã copy nội dung bài viết",
+        description: "Bạn có thể dán lên Facebook / Instagram / TikTok để đăng tay.",
+      });
+    } catch {
+      notify({ type: "error", title: "Trình duyệt không hỗ trợ copy tự động." });
     }
   };
 
@@ -558,6 +658,42 @@ export default function PublishingCenterPage() {
         </Card>
       </div>
 
+      {/* Platform Filter Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setPlatformFilter("all")}
+          className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            platformFilter === "all"
+              ? "bg-zinc-900 text-white"
+              : "border border-stone-200 bg-white text-zinc-600 hover:bg-stone-50"
+          }`}
+        >
+          Tất cả kênh ({posts.length})
+        </button>
+        {PLATFORM_LIST.map((p) => {
+          const active = platformFilter === p.id;
+          const cnt = posts.filter((x) => (x.platform ?? "threads") === p.id).length;
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPlatformFilter(p.id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                active
+                  ? p.badgeClass
+                  : "border border-stone-200 bg-white text-zinc-600 hover:bg-stone-50"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${active ? "bg-white" : p.dotClass}`}
+              />
+              {p.shortLabel} ({cnt})
+            </button>
+          );
+        })}
+      </div>
+
       {/* Status Filter Tabs */}
       <div
         role="tablist"
@@ -600,10 +736,10 @@ export default function PublishingCenterPage() {
           <CardContent className="p-10 text-center">
             <Send className="mx-auto h-7 w-7 text-zinc-400" />
             <p className="mt-2 text-sm font-medium text-zinc-900">
-              Không có bài viết nào ở trạng thái này
+              Không có bài viết nào ở trạng thái / kênh này
             </p>
             <p className="mx-auto mt-1 max-w-md text-xs text-zinc-500">
-              Tạo bài mới tại AI Writer (bằng AI hoặc soạn thủ công) để đưa vào quy trình kiểm duyệt và lên lịch đăng.
+              Tạo bài mới tại AI Writer cho Threads, Facebook, Instagram hoặc TikTok để duyệt và lên lịch đăng.
             </p>
             <Link href="/writer" className="mt-4 inline-block">
               <Button size="sm">
@@ -619,6 +755,7 @@ export default function PublishingCenterPage() {
           <div className="space-y-2 lg:col-span-5">
             {filteredPosts.map((post) => {
               const isSelected = selectedPost?.id === post.id;
+              const pMeta = getPlatformMeta(post.platform);
               return (
                 <button
                   key={post.id}
@@ -627,6 +764,7 @@ export default function PublishingCenterPage() {
                     setSelectedPostId(post.id);
                     setEditingBody(false);
                     setShowRejectBox(false);
+                    setShowMarkPublishedBox(false);
                   }}
                   className={`w-full rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
                     isSelected
@@ -635,21 +773,28 @@ export default function PublishingCenterPage() {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <Badge
-                      variant={
-                        post.status === "published"
-                          ? "success"
-                          : post.status === "failed" ||
-                              post.status === "rejected"
-                            ? "danger"
-                            : post.status === "pending_approval" ||
-                                post.status === "scheduled"
-                              ? "warning"
-                              : "secondary"
-                      }
-                    >
-                      {post.status}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${pMeta.badgeClass}`}
+                      >
+                        {pMeta.shortLabel}
+                      </span>
+                      <Badge
+                        variant={
+                          post.status === "published"
+                            ? "success"
+                            : post.status === "failed" ||
+                                post.status === "rejected"
+                              ? "danger"
+                              : post.status === "pending_approval" ||
+                                  post.status === "scheduled"
+                                ? "warning"
+                                : "secondary"
+                        }
+                      >
+                        {post.status}
+                      </Badge>
+                    </div>
                     <span className="text-[11px] text-zinc-400">
                       {formatRelativeTime(post.updatedAt)}
                     </span>
@@ -662,8 +807,7 @@ export default function PublishingCenterPage() {
                   </p>
                   <div className="mt-2 flex items-center gap-2 font-mono text-[11px] text-zinc-400">
                     <span>
-                      {post.segments.length}{" "}
-                      {post.segments.length > 1 ? "phần" : "bài đơn"}
+                      {post.contentFormat || "post"} · {post.segments.length} phần
                     </span>
                     {post.scheduledAt && (
                       <span>
@@ -684,16 +828,33 @@ export default function PublishingCenterPage() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                          getPlatformMeta(selectedPost.platform).badgeClass
+                        }`}
+                      >
+                        {getPlatformMeta(selectedPost.platform).label}
+                      </span>
                       <Badge variant="default">{selectedPost.status}</Badge>
                       <Badge variant="outline">
-                        {selectedPost.postType === "thread_chain"
-                          ? `Thread Chain (${selectedPost.segments.length} phần)`
-                          : "Single Thread"}
+                        {selectedPost.contentFormat || selectedPost.postType}
                       </Badge>
                     </div>
                     <CardTitle className="mt-2">{selectedPost.title}</CardTitle>
                   </div>
                   <div className="flex items-center gap-1.5">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleCopyPostContent(selectedPost)}
+                    >
+                      {copiedPostId === selectedPost.id ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedPostId === selectedPost.id ? "Đã copy" : "Copy"}
+                    </Button>
                     {selectedPost.status !== "published" && (
                       <Button
                         variant="outline"
@@ -726,7 +887,9 @@ export default function PublishingCenterPage() {
                   <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
                     <div>
-                      <div className="font-semibold">Lỗi xuất bản Threads API:</div>
+                      <div className="font-semibold">
+                        Lỗi xuất bản {getPlatformMeta(selectedPost.platform).label} API:
+                      </div>
                       <p className="mt-0.5">{selectedPost.failureReason}</p>
                     </div>
                   </div>
@@ -738,15 +901,23 @@ export default function PublishingCenterPage() {
                   </div>
                 )}
 
-                {selectedPost.threadsPermalink && (
+                {(selectedPost.externalPermalink ||
+                  selectedPost.threadsPermalink) && (
                   <a
-                    href={selectedPost.threadsPermalink}
+                    href={
+                      selectedPost.externalPermalink ||
+                      selectedPost.threadsPermalink ||
+                      "#"
+                    }
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    Xem bài đã đăng trên Threads ({selectedPost.threadsPermalink})
+                    Xem bài đã đăng (
+                    {selectedPost.externalPermalink ||
+                      selectedPost.threadsPermalink}
+                    )
                   </a>
                 )}
 
@@ -872,7 +1043,7 @@ export default function PublishingCenterPage() {
                               id="publish-now-btn"
                               size="sm"
                               variant="secondary"
-                              onClick={() => handlePublishNow(selectedPost.id)}
+                              onClick={() => handlePublishNow(selectedPost)}
                               disabled={busyAction === "publish"}
                             >
                               {busyAction === "publish" ? (
@@ -882,9 +1053,19 @@ export default function PublishingCenterPage() {
                               )}
                               {selectedPost.status === "publishing"
                                 ? "Thử đăng lại ngay"
-                                : "Đăng ngay qua Threads API"}
+                                : `Đăng ngay qua ${getPlatformMeta(selectedPost.platform).shortLabel} API`}
                             </Button>
                           )}
+
+                          <Button
+                            id="toggle-mark-published-btn"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowMarkPublishedBox((v) => !v)}
+                          >
+                            <CheckCheck className="h-3.5 w-3.5 text-emerald-600" />
+                            Đánh dấu đã đăng
+                          </Button>
 
                           {selectedPost.status === "scheduled" && (
                             <Button
@@ -899,6 +1080,32 @@ export default function PublishingCenterPage() {
                             </Button>
                           )}
                         </div>
+
+                        {showMarkPublishedBox && (
+                          <div className="flex flex-col gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 sm:flex-row">
+                            <Input
+                              id="manual-permalink-input"
+                              type="url"
+                              value={manualPermalink}
+                              onChange={(e) => setManualPermalink(e.target.value)}
+                              placeholder="Dán link bài đã đăng (https://facebook.com/... / instagram.com/... / tiktok.com/... — tùy chọn)"
+                              className="bg-white"
+                            />
+                            <Button
+                              id="confirm-mark-published-btn"
+                              size="sm"
+                              onClick={() => handleMarkPublished(selectedPost.id)}
+                              disabled={busyAction === "mark_published"}
+                            >
+                              {busyAction === "mark_published" ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <CheckCheck className="h-3.5 w-3.5" />
+                              )}
+                              Xác nhận Đã đăng
+                            </Button>
+                          </div>
+                        )}
 
                         {showRejectBox && (
                           <div className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50/40 p-3 sm:flex-row">
@@ -939,27 +1146,66 @@ export default function PublishingCenterPage() {
                             />
                           </div>
                           <div className="space-y-1 sm:col-span-4">
-                            <Label htmlFor="schedule-account-select">
-                              Tài khoản Threads
-                            </Label>
-                            <Select
-                              id="schedule-account-select"
-                              value={selectedAccountId}
-                              onChange={(e) =>
-                                setSelectedAccountId(e.target.value)
-                              }
-                            >
-                              <option value="">
-                                {accounts.length > 0
-                                  ? "Mặc định tài khoản đầu tiên"
-                                  : "Chưa kết nối OAuth"}
-                              </option>
-                              {accounts.map((acc) => (
-                                <option key={acc.id} value={acc.id}>
-                                  @{acc.username}
-                                </option>
-                              ))}
-                            </Select>
+                            {(selectedPost.platform ?? "threads") === "threads" ? (
+                              <>
+                                <Label htmlFor="schedule-account-select">
+                                  Tài khoản Threads
+                                </Label>
+                                <Select
+                                  id="schedule-account-select"
+                                  value={selectedAccountId}
+                                  onChange={(e) =>
+                                    setSelectedAccountId(e.target.value)
+                                  }
+                                >
+                                  <option value="">
+                                    {accounts.length > 0
+                                      ? "Mặc định tài khoản đầu tiên"
+                                      : "Chưa kết nối OAuth"}
+                                  </option>
+                                  {accounts.map((acc) => (
+                                    <option key={acc.id} value={acc.id}>
+                                      @{acc.username}
+                                    </option>
+                                  ))}
+                                </Select>
+                              </>
+                            ) : (
+                              <>
+                                <Label htmlFor="schedule-social-select">
+                                  Tài khoản{" "}
+                                  {getPlatformMeta(selectedPost.platform).shortLabel}
+                                </Label>
+                                <Select
+                                  id="schedule-social-select"
+                                  value={selectedSocialAccountId}
+                                  onChange={(e) =>
+                                    setSelectedSocialAccountId(e.target.value)
+                                  }
+                                >
+                                  <option value="">
+                                    {socialAccounts.some(
+                                      (a) => a.platform === selectedPost.platform
+                                    )
+                                      ? "Mặc định kênh đầu tiên"
+                                      : "Chế độ đăng tay (chưa gắn API)"}
+                                  </option>
+                                  {socialAccounts
+                                    .filter(
+                                      (a) => a.platform === selectedPost.platform
+                                    )
+                                    .map((acc) => (
+                                      <option key={acc.id} value={acc.id}>
+                                        {acc.accountName} (
+                                        {acc.status === "connected"
+                                          ? "API"
+                                          : "Đăng tay"}
+                                        )
+                                      </option>
+                                    ))}
+                                </Select>
+                              </>
+                            )}
                           </div>
                           <div className="flex items-end sm:col-span-3">
                             <Button
@@ -967,7 +1213,7 @@ export default function PublishingCenterPage() {
                               type="button"
                               variant="outline"
                               className="w-full"
-                              onClick={() => handleSchedule(selectedPost.id)}
+                              onClick={() => handleSchedule(selectedPost)}
                               disabled={busyAction === "schedule"}
                             >
                               <CalendarClock className="h-3.5 w-3.5" />

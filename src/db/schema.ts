@@ -146,6 +146,43 @@ export const threadsAccounts = pgTable(
   ]
 );
 
+export const socialAccounts = pgTable(
+  "social_accounts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    platform: text("platform")
+      .$type<"facebook" | "instagram" | "tiktok">()
+      .notNull(),
+    accountName: text("account_name").notNull(),
+    externalAccountId: text("external_account_id").notNull(),
+    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    tokenHint: text("token_hint").notNull().default(""),
+    tokenExpiresAt: timestamp("token_expires_at", { withTimezone: true }),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    status: text("status").notNull().default("connected"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("social_accounts_workspace_platform_ext_idx").on(
+      table.workspaceId,
+      table.platform,
+      table.externalAccountId
+    ),
+    index("idx_social_accounts_workspace_platform").on(
+      table.workspaceId,
+      table.platform
+    ),
+  ]
+);
+
 export const brandVoices = pgTable("brand_voices", {
   id: uuid("id").defaultRandom().primaryKey(),
   workspaceId: uuid("workspace_id")
@@ -234,6 +271,15 @@ export const contentPosts = pgTable(
       () => threadsAccounts.id,
       { onDelete: "set null" }
     ),
+    socialAccountId: uuid("social_account_id").references(
+      () => socialAccounts.id,
+      { onDelete: "set null" }
+    ),
+    platform: text("platform")
+      .$type<"threads" | "facebook" | "instagram" | "tiktok">()
+      .notNull()
+      .default("threads"),
+    contentFormat: text("content_format").notNull().default("post"),
     title: text("title").notNull().default(""),
     postType: postTypeEnum("post_type").notNull().default("single"),
     category: ideaCategoryEnum("category"),
@@ -248,6 +294,8 @@ export const contentPosts = pgTable(
     publishedAt: timestamp("published_at", { withTimezone: true }),
     threadsPostId: text("threads_post_id"),
     threadsPermalink: text("threads_permalink"),
+    externalPostId: text("external_post_id"),
+    externalPermalink: text("external_permalink"),
     failureReason: text("failure_reason"),
     createdByAi: boolean("created_by_ai").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -256,6 +304,7 @@ export const contentPosts = pgTable(
   (table) => [
     index("idx_content_posts_workspace_status").on(table.workspaceId, table.status),
     index("idx_content_posts_scheduled_at").on(table.workspaceId, table.scheduledAt),
+    index("idx_content_posts_workspace_platform").on(table.workspaceId, table.platform),
   ]
 );
 
@@ -408,9 +457,109 @@ export const userSessions = pgTable(
   ]
 );
 
+export const pageTaskTemplates = pgTable(
+  "page_task_templates",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    platform: text("platform")
+      .$type<"threads" | "facebook" | "instagram" | "tiktok" | "general">()
+      .notNull()
+      .default("general"),
+    targetCount: integer("target_count").notNull().default(1),
+    isRequired: boolean("is_required").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_page_task_templates_workspace").on(
+      table.workspaceId,
+      table.isActive,
+      table.sortOrder
+    ),
+  ]
+);
+
+export const dailyAttendance = pgTable(
+  "daily_attendance",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workDate: date("work_date").notNull(),
+    checkedInAt: timestamp("checked_in_at", { withTimezone: true }),
+    checkedOutAt: timestamp("checked_out_at", { withTimezone: true }),
+    status: text("status")
+      .$type<"working" | "completed" | "leave">()
+      .notNull()
+      .default("working"),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("daily_attendance_ws_user_date_idx").on(
+      table.workspaceId,
+      table.userId,
+      table.workDate
+    ),
+    index("idx_daily_attendance_date").on(table.workDate, table.userId),
+  ]
+);
+
+export const dailyTaskLogs = pgTable(
+  "daily_task_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workDate: date("work_date").notNull(),
+    templateId: uuid("template_id").references(() => pageTaskTemplates.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    platform: text("platform")
+      .$type<"threads" | "facebook" | "instagram" | "tiktok" | "general">()
+      .notNull()
+      .default("general"),
+    targetCount: integer("target_count").notNull().default(1),
+    completedCount: integer("completed_count").notNull().default(0),
+    isRequired: boolean("is_required").notNull().default(true),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    proofUrl: text("proof_url"),
+    note: text("note").notNull().default(""),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_daily_task_logs_ws_date_user").on(
+      table.workspaceId,
+      table.workDate,
+      table.userId
+    ),
+    index("idx_daily_task_logs_user_date").on(table.userId, table.workDate),
+  ]
+);
+
 export type Workspace = typeof workspaces.$inferSelect;
 export type IntegrationCredential = typeof integrationCredentials.$inferSelect;
 export type ThreadsAccount = typeof threadsAccounts.$inferSelect;
+export type SocialAccount = typeof socialAccounts.$inferSelect;
 export type BrandVoice = typeof brandVoices.$inferSelect;
 export type ContentPillar = typeof contentPillars.$inferSelect;
 export type ContentIdea = typeof contentIdeas.$inferSelect;
@@ -422,3 +571,6 @@ export type ActivityLog = typeof activityLogs.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type WorkspaceMember = typeof workspaceMembers.$inferSelect;
 export type UserSession = typeof userSessions.$inferSelect;
+export type PageTaskTemplate = typeof pageTaskTemplates.$inferSelect;
+export type DailyAttendance = typeof dailyAttendance.$inferSelect;
+export type DailyTaskLog = typeof dailyTaskLogs.$inferSelect;

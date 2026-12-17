@@ -20,11 +20,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "ThreadsFlow AI — AI Threads Content Automation Platform",
-    template: "%s | ThreadsFlow AI",
+    default: "LOVELOCK Studio — Quản lý Đăng bài & Tiến độ Đa kênh",
+    template: "%s | LOVELOCK Studio",
   },
   description:
-    "Hệ thống quản trị và tự động hóa sáng tạo nội dung thông minh cho nền tảng Meta Threads — từ lên ý tưởng, viết bài theo Brand Voice, duyệt bài đến xuất bản qua Threads API chính thức.",
+    "Hệ thống quản trị đăng bài đa kênh (Threads, Facebook, Instagram, TikTok), theo dõi tiến độ & chấm công theo task từng Page, tích hợp công cụ AI hỗ trợ nội dung.",
 };
 
 export default function RootLayout({

@@ -9,6 +9,7 @@ import { recordActivity } from "@/lib/activity";
 const scheduleSchema = z.object({
   scheduledAt: z.string().datetime({ message: "Thời gian lên lịch không hợp lệ (ISO 8601)." }),
   threadsAccountId: z.string().uuid().nullable().optional(),
+  socialAccountId: z.string().uuid().nullable().optional(),
   approveNow: z.boolean().optional().default(false),
 });
 
@@ -102,7 +103,13 @@ export async function POST(
         status: "scheduled",
         scheduledAt: runAt,
         threadsAccountId:
-          parsed.data.threadsAccountId ?? post.threadsAccountId ?? null,
+          parsed.data.threadsAccountId !== undefined
+            ? parsed.data.threadsAccountId
+            : post.threadsAccountId,
+        socialAccountId:
+          parsed.data.socialAccountId !== undefined
+            ? parsed.data.socialAccountId
+            : post.socialAccountId,
         failureReason: null,
         rejectionNote: null,
         updatedAt: new Date(),

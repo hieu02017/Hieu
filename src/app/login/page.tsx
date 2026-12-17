@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { AtSign, Lock, ShieldCheck, Loader2, UserPlus, LogIn } from "lucide-react";
+import { Heart, Lock, ShieldCheck, Loader2, UserPlus, LogIn } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -87,15 +87,15 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAFAF9] px-4 py-12">
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-950 text-white shadow-sm">
-          <AtSign className="h-5 w-5" strokeWidth={2.2} />
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-pink-50 border border-pink-200 shadow-sm">
+          <Heart className="h-5 w-5 fill-pink-500 text-pink-500" />
         </div>
         <div>
           <h1 className="text-lg font-semibold tracking-tight text-zinc-950">
-            ThreadsFlow AI
+            LOVELOCK Studio
           </h1>
           <p className="text-xs text-zinc-500">
-            Multi-Page Content Automation Platform
+            Quản lý Đăng bài Đa kênh &amp; Tiến độ Task
           </p>
         </div>
       </div>

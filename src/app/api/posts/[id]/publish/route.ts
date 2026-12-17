@@ -8,6 +8,7 @@ export const maxDuration = 60;
 const publishBodySchema = z
   .object({
     threadsAccountId: z.string().uuid().nullable().optional(),
+    socialAccountId: z.string().uuid().nullable().optional(),
   })
   .optional();
 
@@ -23,6 +24,7 @@ export async function POST(
 
     const published = await executePublishPost(workspace.id, id, {
       threadsAccountId: parsed.success ? parsed.data?.threadsAccountId : null,
+      socialAccountId: parsed.success ? parsed.data?.socialAccountId : null,
       trigger: "manual",
     });
 
@@ -33,10 +35,14 @@ export async function POST(
     const message =
       error instanceof Error
         ? error.message
-        : "Không thể xuất bản lên Meta Threads.";
-    const status = message.includes("Chưa có tài khoản") || message.includes("trạng thái")
-      ? 400
-      : 502;
+        : "Không thể xuất bản bài viết.";
+    const status =
+      message.includes("Chưa có tài khoản") ||
+      message.includes("Chưa cấu hình") ||
+      message.includes("trạng thái") ||
+      message.includes("bắt buộc")
+        ? 400
+        : 502;
     return NextResponse.json({ error: message }, { status });
   }
 }

@@ -33,6 +33,11 @@ import {
 } from "@/components/ui/form-controls";
 import { useToast } from "@/components/ui/toast";
 import { analyzePostQuality, THREADS_MAX_CHARS } from "@/lib/content/quality";
+import {
+  getPlatformMeta,
+  PLATFORM_LIST,
+  type ContentPlatform,
+} from "@/lib/social/platforms";
 
 interface BrandVoiceOption {
   id: string;
@@ -65,6 +70,8 @@ interface PostSegmentDTO {
 interface PostDTO {
   id: string;
   title: string;
+  platform?: ContentPlatform;
+  contentFormat?: string;
   postType: "single" | "thread_chain";
   status: string;
   category: string | null;
@@ -112,6 +119,9 @@ function WriterWorkspaceInner() {
 
   // Composer / Editor state (works both for manual writing & editing AI drafts)
   const [editingPostId, setEditingPostId] = React.useState<string | null>(null);
+  const [postPlatform, setPostPlatform] =
+    React.useState<ContentPlatform>("threads");
+  const [postContentFormat, setPostContentFormat] = React.useState("post");
   const [postTitle, setPostTitle] = React.useState("");
   const [postCategory, setPostCategory] = React.useState<string>("viral");
   const [segments, setSegments] = React.useState<PostSegmentDTO[]>([
@@ -191,6 +201,9 @@ function WriterWorkspaceInner() {
 
   const loadPostIntoEditor = (post: PostDTO) => {
     setEditingPostId(post.id);
+    const plat: ContentPlatform = post.platform ?? "threads";
+    setPostPlatform(plat);
+    setPostContentFormat(post.contentFormat ?? getPlatformMeta(plat).defaultFormat);
     setPostTitle(post.title);
     setPostCategory(post.category ?? "viral");
     setSegments(
@@ -207,6 +220,8 @@ function WriterWorkspaceInner() {
 
   const resetComposer = () => {
     setEditingPostId(null);
+    setPostPlatform("threads");
+    setPostContentFormat("post");
     setPostTitle("");
     setSegments([{ body: "", mediaType: "none", mediaUrl: "" }]);
   };
@@ -239,7 +254,7 @@ function WriterWorkspaceInner() {
       }
       notify({
         type: "success",
-        title: `Đã tạo ${createdList.length} bài Threads`,
+        title: `Đã tạo ${createdList.length} bài viết`,
         description: `Tự động lưu ở trạng thái chờ duyệt (${data.providerUsed}).`,
       });
       await reloadPosts();
@@ -267,7 +282,7 @@ function WriterWorkspaceInner() {
       notify({
         type: "error",
         title: "Nội dung đang trống",
-        description: "Hãy nhập nội dung cho ít nhất 1 phần bài Threads.",
+        description: "Hãy nhập nội dung cho ít nhất 1 phần bài viết.",
       });
       return;
     }
@@ -281,6 +296,8 @@ function WriterWorkspaceInner() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: postTitle.trim() || cleaned[0].body.split("\n")[0].slice(0, 80),
+          platform: postPlatform,
+          contentFormat: postContentFormat,
           ideaId: selectedIdeaId || null,
           brandVoiceId: selectedVoiceId || null,
           pillarId: selectedPillarId || null,
@@ -567,17 +584,78 @@ function WriterWorkspaceInner() {
           <CardHeader className="flex flex-row items-center justify-between space-y-0">
             <div>
               <CardTitle>
-                {editingPostId ? "Biên tập bản thảo" : "Thread Composer (Đơn / Chuỗi nhiều phần)"}
+                {editingPostId
+                  ? "Biên tập bản thảo"
+                  : "Soạn bài đa kênh (Threads / Facebook / Instagram / TikTok)"}
               </CardTitle>
               <CardDescription>
-                Mỗi phần trong chuỗi Thread tuân thủ giới hạn tối đa {THREADS_MAX_CHARS} ký tự của Meta Threads API.
+                Chọn nền tảng đăng bài, định dạng (Post / Ảnh / Reels / Video), gắn link media và gửi duyệt hoặc lên lịch.
               </CardDescription>
             </div>
             <Badge variant="outline" className="font-mono">
-              {segments.length} {segments.length > 1 ? "phần (Chain)" : "phần"}
+              {getPlatformMeta(postPlatform).shortLabel} · {segments.length} phần
             </Badge>
           </CardHeader>
           <CardContent className="space-y-4">
+            {/* Platform Selector Pills + Format */}
+            <div className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label>Kênh đăng bài</Label>
+                <span className="text-[11px] text-zinc-500">
+                  Giới hạn gợi ý: {getPlatformMeta(postPlatform).maxChars} ký tự
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {PLATFORM_LIST.map((p) => {
+                  const active = postPlatform === p.id;
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setPostPlatform(p.id);
+                        setPostContentFormat(p.defaultFormat);
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        active
+                          ? p.badgeClass
+                          : "border border-stone-200 bg-white text-zinc-700 hover:bg-stone-100"
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${active ? "bg-white" : p.dotClass}`}
+                      />
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid gap-2 pt-1 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="composer-format">Định dạng bài đăng</Label>
+                  <Select
+                    id="composer-format"
+                    value={postContentFormat}
+                    onChange={(e) => setPostContentFormat(e.target.value)}
+                    className="bg-white"
+                  >
+                    {getPlatformMeta(postPlatform).formats.map((f) => (
+                      <option key={f.value} value={f.value}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="flex items-end text-[11px] leading-relaxed text-zinc-500">
+                  {postPlatform === "instagram" || postPlatform === "tiktok"
+                    ? "Mẹo: IG & TikTok API yêu cầu link Ảnh/Video công khai. Nếu đăng từ máy, cứ soạn caption, lên lịch rồi đánh dấu Đã đăng trong Publishing Center."
+                    : postPlatform === "facebook"
+                      ? "Hỗ trợ đăng Status chữ, Ảnh hoặc Video lên Facebook Page qua Meta Graph API hoặc copy đăng tay."
+                      : `Threads hỗ trợ bài đơn & chuỗi nhiều phần (tối đa ${THREADS_MAX_CHARS} ký tự/phần).`}
+                </div>
+              </div>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1 sm:col-span-2">
                 <Label htmlFor="composer-title">Tiêu đề quản trị</Label>
@@ -608,8 +686,9 @@ function WriterWorkspaceInner() {
 
             <div className="space-y-3">
               {segments.map((seg, idx) => {
+                const maxLen = getPlatformMeta(postPlatform).maxChars;
                 const len = seg.body.length;
-                const over = len > THREADS_MAX_CHARS;
+                const over = len > maxLen;
                 return (
                   <div
                     key={idx}
@@ -617,8 +696,11 @@ function WriterWorkspaceInner() {
                   >
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-xs font-semibold text-zinc-700">
-                        Phần {idx + 1}
-                        {idx === 0 ? " (Hook & mở bài)" : ""}
+                        {postPlatform === "threads"
+                          ? `Phần ${idx + 1}${idx === 0 ? " (Hook & mở bài)" : ""}`
+                          : idx === 0
+                            ? `Nội dung / Caption (${getPlatformMeta(postPlatform).shortLabel})`
+                            : `Phần bổ sung ${idx + 1}`}
                       </span>
                       <div className="flex items-center gap-2">
                         <span
@@ -626,7 +708,7 @@ function WriterWorkspaceInner() {
                             over ? "font-semibold text-red-600" : "text-zinc-500"
                           }`}
                         >
-                          {len}/{THREADS_MAX_CHARS}
+                          {len}/{maxLen}
                         </span>
                         {segments.length > 1 && (
                           <button
@@ -649,8 +731,8 @@ function WriterWorkspaceInner() {
                       }
                       placeholder={
                         idx === 0
-                          ? "Viết câu hook mở đầu khiến người đọc dừng lướt..."
-                          : "Viết tiếp mạch ý cho phần tiếp theo trong chuỗi Thread..."
+                          ? "Viết câu hook mở đầu & nội dung bài đăng..."
+                          : "Viết tiếp mạch ý cho phần tiếp theo..."
                       }
                       className="bg-white"
                     />
@@ -668,7 +750,7 @@ function WriterWorkspaceInner() {
                       >
                         <option value="none">Chỉ văn bản</option>
                         <option value="image">Đính kèm URL Hình ảnh</option>
-                        <option value="video">Đính kèm URL Video</option>
+                        <option value="video">Đính kèm URL Video / Reels</option>
                       </Select>
                       {seg.mediaType !== "none" && (
                         <Input
@@ -678,7 +760,7 @@ function WriterWorkspaceInner() {
                           onChange={(e) =>
                             updateSegment(idx, { mediaUrl: e.target.value })
                           }
-                          placeholder="https://... (URL công khai theo yêu cầu Meta Threads API)"
+                          placeholder="https://... (link ảnh/video công khai hoặc Drive/Canva)"
                         />
                       )}
                     </div>

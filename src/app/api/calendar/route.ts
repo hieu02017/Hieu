@@ -43,6 +43,8 @@ export async function GET(request: NextRequest) {
       status: string;
       category: string | null;
       pillarId: string | null;
+      platform: "threads" | "facebook" | "instagram" | "tiktok";
+      contentFormat: string;
     }> = [];
 
     for (const idea of ideas) {
@@ -56,6 +58,8 @@ export async function GET(request: NextRequest) {
           status: idea.status,
           category: idea.category,
           pillarId: idea.pillarId,
+          platform: "threads",
+          contentFormat: idea.format,
         });
       }
     }
@@ -75,6 +79,8 @@ export async function GET(request: NextRequest) {
           status: post.status,
           category: post.category,
           pillarId: post.pillarId,
+          platform: post.platform || "threads",
+          contentFormat: post.contentFormat || "post",
         });
       }
     }

@@ -39,7 +39,7 @@ export async function getOrCreateDefaultWorkspace() {
   const [created] = await db
     .insert(schema.workspaces)
     .values({
-      name: "ThreadsFlow Studio",
+      name: "LOVELOCK Studio",
       niche: "",
       targetAudience: "",
       contentGoals: "",

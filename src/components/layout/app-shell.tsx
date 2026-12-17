@@ -14,13 +14,15 @@ import {
   Settings,
   Menu,
   X,
-  AtSign,
+  Heart,
+  Sparkles,
   Database,
   ShieldCheck,
   LogOut,
   Building2,
   Plus,
   Loader2,
+  ClipboardCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { HealthResponse } from "@/lib/types";
@@ -32,7 +34,7 @@ interface NavItem {
   label: string;
   sublabel: string;
   icon: React.ComponentType<{ className?: string }>;
-  group: "create" | "operate" | "system";
+  group: "operate" | "ai" | "system";
 }
 
 interface AuthMeState {
@@ -62,49 +64,57 @@ const NAV_ITEMS: NavItem[] = [
     id: "nav-overview",
     href: "/",
     label: "Overview",
-    sublabel: "Tổng quan hệ thống",
+    sublabel: "Tổng quan vận hành",
     icon: LayoutDashboard,
-    group: "create",
-  },
-  {
-    id: "nav-ideas",
-    href: "/ideas",
-    label: "Idea Generator",
-    sublabel: "Lên ý tưởng AI",
-    icon: Lightbulb,
-    group: "create",
-  },
-  {
-    id: "nav-writer",
-    href: "/writer",
-    label: "AI Writer",
-    sublabel: "Viết bài & chuỗi",
-    icon: PenTool,
-    group: "create",
-  },
-  {
-    id: "nav-calendar",
-    href: "/calendar",
-    label: "Content Calendar",
-    sublabel: "Chiến lược & lịch",
-    icon: CalendarDays,
     group: "operate",
   },
   {
     id: "nav-publishing",
     href: "/publishing",
     label: "Publishing Center",
-    sublabel: "Duyệt & đăng bài",
+    sublabel: "Duyệt & đăng đa kênh",
     icon: Send,
+    group: "operate",
+  },
+  {
+    id: "nav-calendar",
+    href: "/calendar",
+    label: "Content Calendar",
+    sublabel: "Lịch FB/IG/TT/Threads",
+    icon: CalendarDays,
+    group: "operate",
+  },
+  {
+    id: "nav-timesheet",
+    href: "/timesheet",
+    label: "Chấm công Task",
+    sublabel: "Tiến độ & công theo task",
+    icon: ClipboardCheck,
     group: "operate",
   },
   {
     id: "nav-analytics",
     href: "/analytics",
     label: "Analytics",
-    sublabel: "Hiệu suất Threads",
+    sublabel: "Hiệu suất bài đăng",
     icon: BarChart3,
     group: "operate",
+  },
+  {
+    id: "nav-writer",
+    href: "/writer",
+    label: "AI Writer",
+    sublabel: "Soạn bài & hỗ trợ AI",
+    icon: PenTool,
+    group: "ai",
+  },
+  {
+    id: "nav-ideas",
+    href: "/ideas",
+    label: "Idea Generator",
+    sublabel: "Gợi ý ý tưởng AI",
+    icon: Lightbulb,
+    group: "ai",
   },
   {
     id: "nav-brand-voice",
@@ -112,7 +122,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Brand Voice",
     sublabel: "Giọng thương hiệu",
     icon: Mic2,
-    group: "system",
+    group: "ai",
   },
   {
     id: "nav-settings",
@@ -125,9 +135,9 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const GROUP_LABELS: Record<NavItem["group"], string> = {
-  create: "Sáng tạo nội dung",
-  operate: "Vận hành & xuất bản",
-  system: "Thương hiệu & hệ thống",
+  operate: "Vận hành & đăng bài",
+  ai: "Công cụ AI (Hỗ trợ)",
+  system: "Hệ thống",
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -226,15 +236,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           href="/"
           className="flex items-center gap-2.5 focus-visible:outline-none"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-950 text-white shadow-xs">
-            <AtSign className="h-4 w-4" strokeWidth={2.2} />
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-pink-200 bg-pink-50 shadow-xs">
+            <Heart className="h-4 w-4 fill-pink-500 text-pink-500" />
           </div>
           <div className="leading-tight">
             <div className="text-sm font-semibold tracking-tight text-zinc-950">
-              ThreadsFlow AI
+              LOVELOCK Studio
             </div>
             <div className="text-[11px] text-zinc-500">
-              Multi-Page Studio
+              Multi-Page Operations
             </div>
           </div>
         </Link>
@@ -283,12 +293,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <nav aria-label="Điều hướng chính" className="flex-1 overflow-y-auto px-3 py-3">
-        {(["create", "operate", "system"] as const).map((groupKey) => {
+        {(["operate", "ai", "system"] as const).map((groupKey) => {
           const items = NAV_ITEMS.filter((i) => i.group === groupKey);
           return (
-            <div key={groupKey} className="mb-4 last:mb-0">
-              <div className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-                {GROUP_LABELS[groupKey]}
+            <div
+              key={groupKey}
+              className={cn(
+                "mb-4 last:mb-0",
+                groupKey === "ai" &&
+                  "rounded-xl border border-stone-200/80 bg-stone-50/60 p-2"
+              )}
+            >
+              <div className="mb-1 flex items-center gap-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                {groupKey === "ai" && (
+                  <Sparkles className="h-3 w-3 text-pink-500" />
+                )}
+                <span>{GROUP_LABELS[groupKey]}</span>
               </div>
               <ul className="space-y-0.5">
                 {items.map((item) => {

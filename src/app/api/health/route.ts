@@ -24,6 +24,10 @@ const REQUIRED_TABLES = [
   "users",
   "workspace_members",
   "user_sessions",
+  "social_accounts",
+  "page_task_templates",
+  "daily_attendance",
+  "daily_task_logs",
 ];
 
 export async function GET() {
